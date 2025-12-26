@@ -1,0 +1,250 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String    @id @default(cuid())
+  githubId          String?   @unique
+  email             String?   @unique
+  emailVerified     DateTime?
+  name              String?
+  image             String?
+  animalAlias       String    @unique
+  bio               String?
+  location          String?
+  website           String?
+  twitter           String?
+  linkedin          String?
+  
+  // Admin flags
+  isAdmin           Boolean   @default(false)
+  adminLevel        Int?      @default(1)
+  permissions       Json?
+  
+  // Status tracking
+  isActive          Boolean   @default(true)
+  isBanned          Boolean   @default(false)
+  bannedReason      String?
+  hiredAt           DateTime?
+  hiredBy           String?
+  
+  // Consent & legal
+  acceptedTermsAt   DateTime?
+  acceptedPrivacyAt DateTime?
+  marketingOptIn    Boolean   @default(false)
+  
+  // Relationships
+  submissions       Submission[]
+  payments          Payment[]
+  surveys           Survey[]
+  auditLogs         AuditLog[]
+  
+  // Timestamps
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  lastLoginAt       DateTime?
+  
+  // Indexes
+  @@index([animalAlias])
+  @@index([isAdmin])
+  @@index([hiredAt])
+  @@index([createdAt])
+}
+
+model Challenge {
+  id               String     @id @default(cuid())
+  title            String
+  description      String
+  problemStatement String
+  difficulty       String     @default("medium")
+  category         String
+  
+  // Prize information
+  prizeAmount      Float
+  prizeCurrency    String     @default("USD")
+  maxParticipants  Int?
+  isPrizeDistributed Boolean  @default(false)
+  
+  // Dates
+  startDate        DateTime
+  endDate          DateTime
+  publishedAt      DateTime?
+  isPublished      Boolean    @default(false)
+  
+  // Grading configuration
+  gradingType      String     @default("automatic")
+  testCases        Json?
+  solutionTemplate String?
+  languages        String[]   @default(["javascript", "python", "typescript"])
+  timeLimit        Int        @default(30)
+  memoryLimit      Int        @default(512)
+  
+  // Metadata
+  slug             String     @unique
+  tags             String[]
+  views            Int        @default(0)
+  likes            Int        @default(0)
+  
+  // Relationships
+  submissions      Submission[]
+  
+  // Timestamps
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+  deletedAt        DateTime?
+  
+  // Indexes
+  @@index([slug])
+  @@index([difficulty])
+  @@index([category])
+  @@index([startDate])
+  @@index([endDate])
+  @@index([isPublished])
+  @@index([createdAt])
+}
+
+model Submission {
+  id               String     @id @default(cuid())
+  code             String
+  language         String
+  files            Json?
+  
+  // Results
+  score            Float?
+  status           String     @default("pending")
+  executionTime    Int?
+  memoryUsage      Int?
+  testResults      Json?
+  errorMessage     String?
+  logs             String?
+  
+  // Grading metadata
+  gradedAt         DateTime?
+  gradedBy         String?
+  isDisqualified   Boolean    @default(false)
+  disqualifyReason String?
+  
+  // Relationships
+  userId           String
+  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challengeId      String
+  challenge        Challenge  @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  
+  // Timestamps
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+  
+  // Indexes
+  @@index([userId])
+  @@index([challengeId])
+  @@index([status])
+  @@index([score])
+  @@index([createdAt])
+  @@unique([userId, challengeId])
+}
+
+model Payment {
+  id               String     @id @default(cuid())
+  amount           Float
+  currency         String     @default("USD")
+  status           String     @default("pending")
+  type             String
+  
+  // Stripe metadata
+  stripePaymentId  String?    @unique
+  stripeCustomerId String?
+  stripeInvoiceId  String?
+  receiptUrl       String?
+  
+  // Tax information
+  taxAmount        Float?     @default(0)
+  taxId            String?
+  isTaxReported    Boolean    @default(false)
+  
+  // Relationships
+  userId           String
+  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challengeId      String?
+  challenge        Challenge? @relation(fields: [challengeId], references: [id])
+  
+  // Timestamps
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+  paidAt           DateTime?
+  
+  // Indexes
+  @@index([userId])
+  @@index([challengeId])
+  @@index([status])
+  @@index([stripePaymentId])
+  @@index([createdAt])
+}
+
+model Survey {
+  id               String     @id @default(cuid())
+  rating           Int        @default(5)
+  feedback         String?
+  category         String
+  
+  // Relationships
+  userId           String
+  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challengeId      String?
+  challenge        Challenge? @relation(fields: [challengeId], references: [id])
+  
+  // Timestamps
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+  
+  // Indexes
+  @@index([userId])
+  @@index([challengeId])
+  @@index([rating])
+  @@index([createdAt])
+}
+
+model AuditLog {
+  id               String     @id @default(cuid())
+  action           String
+  tableName        String?
+  recordId         String?
+  oldData          Json?
+  newData          Json?
+  ipAddress        String?
+  userAgent        String?
+  
+  // Relationships
+  userId           String?
+  user             User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  
+  // Timestamps
+  createdAt        DateTime   @default(now())
+  
+  // Indexes
+  @@index([userId])
+  @@index([action])
+  @@index([tableName])
+  @@index([createdAt])
+}
+
+model RateLimit {
+  id               String     @id @default(cuid())
+  key              String
+  type             String
+  count            Int        @default(1)
+  resetAt          DateTime
+  
+  // Timestamps
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+  
+  // Indexes
+  @@index([key, type])
+  @@index([resetAt])
+  @@unique([key, type])
+}
